@@ -1,3 +1,5 @@
+import { drawVideoFrame } from './zoom.js';
+
 const assets = new URL('../vendor/mediapipe/', import.meta.url);
 const maxInputSide = 480;
 let setup = Promise.resolve();
@@ -58,7 +60,7 @@ async function createVision(signal, mode) {
 
   return {
     close,
-    read(input, timestamp) {
+    read(input, timestamp, zoom = 1, detectPeople = true) {
       const video = mode === 'VIDEO';
       const inputWidth = video ? input.videoWidth : input.naturalWidth;
       const inputHeight = video ? input.videoHeight : input.naturalHeight;
@@ -67,11 +69,12 @@ async function createVision(signal, mode) {
       const height = Math.max(1, Math.round(inputHeight * ratio));
       if (source.width !== width) source.width = width;
       if (source.height !== height) source.height = height;
-      context.drawImage(input, 0, 0, width, height);
+      if (video) drawVideoFrame(context, input, width, height, zoom);
+      else context.drawImage(input, 0, 0, width, height);
       if (video) sampleContext?.drawImage(source, 0, 0, lightSample.width, lightSample.height);
       return {
-        detections: (video ? detector.detectForVideo(source, timestamp) : detector.detect(source)).detections,
-        pose: (video ? landmarker.detectForVideo(source, timestamp) : landmarker.detect(source)).landmarks[0],
+        detections: detectPeople ? (video ? detector.detectForVideo(source, timestamp) : detector.detect(source)).detections : [],
+        pose: detectPeople ? (video ? landmarker.detectForVideo(source, timestamp) : landmarker.detect(source)).landmarks[0] : undefined,
         pixels: video ? sampleContext?.getImageData(0, 0, lightSample.width, lightSample.height) : undefined,
         width, height,
       };

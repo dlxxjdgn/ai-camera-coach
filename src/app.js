@@ -7,6 +7,7 @@ import { createLevel } from './level.js';
 import { createReference } from './reference.js';
 import { createVoice } from './voice.js';
 import { registerOffline } from './offline.js';
+import { createZoom } from './zoom.js';
 import { analyzeLight, recommendAngle, recommendPose, recommendZoom, subjectRegion } from './shooting-guide.js';
 
 const byId = (id) => document.getElementById(id);
@@ -16,6 +17,10 @@ const levelToggle = byId('level-toggle');
 const autoToggle = byId('auto-toggle');
 const level = createLevel(levelToggle, byId('level-indicator'), byId('level-label'));
 const auto = createAutoCapture(autoToggle, byId('auto-label'), byId('auto-progress'), () => capture(true));
+const zoom = createZoom(video, byId('zoom-preview'), video.parentElement, byId('zoom-dial'),
+  [...document.querySelectorAll('[data-zoom]')], byId('zoom-value'), () => auto.cancel());
+const modePicker = byId('scene-mode');
+const readMode = () => modePicker.querySelector('input:checked').value;
 const voiceToggle = byId('voice-toggle');
 const voice = createVoice(voiceToggle, byId('voice-label'));
 const reference = createReference(byId('reference-file'), byId('reference-preview'), byId('reference-remove'), byId('reference-status'), () => {
@@ -26,10 +31,11 @@ const reference = createReference(byId('reference-file'), byId('reference-previe
   if (previewing && busy) coach.stop('참고 사진을 분석한 뒤 코칭을 재개합니다.');
   if (previewing && !busy && coachingEnabled) coach.start();
 });
-const coach = createCoach(video, byId('composition-overlay'), byId('coach-score'), byId('coach-guide'), byId('coach-detections'), updateShootingGuides, reference.read);
+const coach = createCoach(video, byId('composition-overlay'), byId('coach-score'), byId('coach-guide'), byId('coach-detections'), updateShootingGuides, reference.read, readMode, zoom.read);
 const guideFields = ['angle-tip', 'zoom-tip', 'pose-tip', 'light-tip'].map(byId);
 let coachingEnabled = true;
 let analysisReady = false;
+let currentMode;
 let trackZoom;
 let zoomRange;
 const media = navigator.mediaDevices;
@@ -66,6 +72,8 @@ function renderState() {
     ? '권한을 확인하고 카메라를 여는 중입니다.' : '카메라를 시작하면 영상이 표시됩니다.';
   byId('start').disabled = !canStart || opening || Boolean(session);
   byId('stop').disabled = !session;
+  byId('start').hidden = Boolean(session);
+  byId('stop').hidden = !session;
   const devicePicker = byId('device');
   const hasSelectableDevice = Array.from(devicePicker.options).some((option) => option.value && !option.disabled);
   devicePicker.disabled = !canStart || opening || !hasSelectableDevice;
@@ -76,13 +84,17 @@ function renderState() {
   byId('apply-resolution').disabled = byId('preset').disabled;
   byId('capture').disabled = !previewing || capturing || changingResolution || video.readyState < 2 || !video.videoWidth;
   levelToggle.disabled = !previewing;
-  autoToggle.disabled = byId('capture').disabled || !analysisReady;
+  autoToggle.disabled = byId('capture').disabled || !analysisReady || currentMode !== 'portrait';
+  autoToggle.title = currentMode && currentMode !== 'portrait' ? '자동 촬영은 인물 구도에서 사용할 수 있습니다.' : '';
   voiceToggle.disabled = !previewing || !coachingEnabled;
+  zoom.setActive(previewing);
 }
 
 function updateShootingGuides(frame, now) {
-  if (analysisReady !== Boolean(frame)) {
+  if (analysisReady !== Boolean(frame) || currentMode !== frame?.mode) {
     analysisReady = Boolean(frame);
+    currentMode = frame?.mode;
+    auto.cancel(currentMode && currentMode !== 'portrait' ? '자동 촬영은 인물 구도에서 사용할 수 있습니다.' : undefined);
     renderState();
   }
   if (!frame) {
@@ -90,13 +102,20 @@ function updateShootingGuides(frame, now) {
     auto.cancel();
     return;
   }
-  const { result, subject, reference: target, pixels, width, height } = frame;
+  const { result, subject, reference: target, mode, pixels, width, height } = frame;
   const roll = level.read();
-  const light = pixels ? analyzeLight(pixels, subjectRegion(subject)) : { kind: 'unknown', text: '조명 정보를 읽을 수 없습니다.' };
+  const portrait = mode === 'portrait';
+  const title = target ? '참고 사진 유사도' : { portrait: '인물 구도', landscape: '풍경 구도', subject: '일반 구도' }[mode];
+  if (byId('score-mode').textContent !== title) byId('score-mode').textContent = title;
+  const light = pixels ? analyzeLight(pixels, subjectRegion(portrait ? subject : null)) : { kind: 'unknown', text: '조명 정보를 읽을 수 없습니다.' };
   const poseTip = Number.isFinite(roll) && Math.abs(roll) > 3 ? '수평을 맞춘 뒤 자세를 확인하세요.'
     : recommendPose(subject.shoulders, width, height);
   const zoomScale = target ? result?.zoomScale : subject.scale;
-  const tips = [recommendAngle(result, roll), recommendZoom(zoomScale, trackZoom, zoomRange), poseTip, light.text];
+  const tips = portrait ? [recommendAngle(result, roll), recommendZoom(zoomScale, trackZoom, zoomRange), poseTip, light.text]
+    : [Number.isFinite(roll) && Math.abs(roll) > 3 ? '기기를 돌려 수평을 맞춰 보세요.'
+      : mode === 'landscape' ? '수평계와 격자로 화면의 기울기를 확인하세요.' : '피사체와 배경이 겹치면 촬영 위치를 바꿔 보세요.',
+    mode === 'landscape' ? '넓은 풍경은 1배에서 시작해 보세요.' : '배경이 복잡하면 조금 가까이 가보세요.', '—', light.text];
+  guideFields[2].parentElement.hidden = !portrait;
   guideFields.forEach((field, index) => { if (field.textContent !== tips[index]) field.textContent = tips[index]; });
   if (!document.hidden) voice.guide(result?.guidance, now);
   if (!autoToggle.disabled && !document.hidden) {
@@ -292,6 +311,7 @@ function clearPhoto() {
   byId('download').removeAttribute('href');
   byId('photo-error').hidden = true;
   byId('photo-panel').hidden = true;
+  byId('last-photo').disabled = true;
 }
 
 async function capture(automatic = false) {
@@ -300,11 +320,12 @@ async function capture(automatic = false) {
   const currentSession = session;
   const isCurrent = () => session === currentSession;
   capturing = true;
+  const magnification = zoom.read();
   renderState();
   if (lastFile) byId('photo-error').hidden = true;
   setMessage('사진을 촬영하는 중입니다.');
   try {
-    const { blob, method, fallbackReason } = automatic ? { blob: await captureVideoFrame(video), method: 'Canvas' }
+    const { blob, method, fallbackReason } = automatic || magnification > 1 ? { blob: await captureVideoFrame(video, magnification), method: 'Canvas' }
       : await takePhoto(video, stream.getVideoTracks()[0], isCurrent);
     if (!isCurrent()) return;
     const file = photoFile(blob);
@@ -312,12 +333,13 @@ async function capture(automatic = false) {
     clearPhoto();
     lastFile = file;
     photoUrl = url;
-    byId('photo-meta').textContent = `${automatic ? '자동 촬영 · ' : ''}${method} · ${Math.ceil(blob.size / 1024)} KB${fallbackReason ? ` · ImageCapture 실패 (${fallbackReason})` : ''}`;
+    byId('photo-meta').textContent = `${automatic ? '자동 촬영 · ' : ''}${method}${magnification > 1 ? ` · ${magnification}×` : ''} · ${Math.ceil(blob.size / 1024)} KB${fallbackReason ? ` · ImageCapture 실패 (${fallbackReason})` : ''}`;
     byId('photo').src = photoUrl;
     byId('download').href = photoUrl;
     byId('download').download = lastFile.name;
     byId('share').hidden = typeof navigator.share !== 'function' || !navigator.canShare?.({ files: [lastFile] });
     byId('photo-panel').hidden = false;
+    byId('last-photo').disabled = false;
     if (automatic) auto.cancel('자동 촬영한 사진을 저장할 수 있습니다.');
     setMessage('사진을 촬영했습니다. 아래 사진 영역에서 저장할 수 있습니다.');
   } catch (error) {
@@ -348,6 +370,13 @@ byId('device').addEventListener('change', (event) => {
 });
 byId('refresh').addEventListener('click', listCameras);
 byId('capture').addEventListener('click', () => { void capture(); });
+byId('last-photo').addEventListener('click', () => byId('photo-panel').scrollIntoView({ block: 'start' }));
+modePicker.addEventListener('change', () => {
+  if (reference.read() || reference.isBusy()) reference.clear();
+  auto.cancel();
+  analysisReady = false;
+  renderState();
+});
 byId('apply-resolution').addEventListener('click', testResolution);
 coachToggle.addEventListener('click', () => {
   coachingEnabled = !coachingEnabled;
@@ -403,4 +432,6 @@ byId('refresh').disabled = !canList;
 setMessage(canStart ? '카메라 시작을 누르면 접근 권한을 요청합니다.' : '이 환경에서 카메라를 시작할 수 없습니다.',
   canStart ? '' : window.isSecureContext ? '브라우저에서 카메라 미리보기 API를 제공하지 않습니다.' : 'HTTPS 또는 이 기기의 localhost에서 열어 주세요.');
 void listCameras();
-void registerOffline(byId('offline-status'));
+void registerOffline(byId('offline-status'), byId('offline-update'), () => {
+  if (session) stopCamera('업데이트를 위해 카메라를 종료했습니다.');
+});

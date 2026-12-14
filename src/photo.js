@@ -1,9 +1,11 @@
+import { drawVideoFrame } from './zoom.js';
+
 export function hasImageCapture() {
   return typeof globalThis.ImageCapture === 'function' &&
     typeof globalThis.ImageCapture.prototype.takePhoto === 'function';
 }
 
-export function captureVideoFrame(video) {
+export function captureVideoFrame(video, zoom = 1) {
   if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
     throw new DOMException('No frame available', 'InvalidStateError');
   }
@@ -12,7 +14,7 @@ export function captureVideoFrame(video) {
   canvas.height = video.videoHeight;
   const context = canvas.getContext('2d');
   if (!context) throw new DOMException('Canvas unavailable', 'NotSupportedError');
-  context.drawImage(video, 0, 0);
+  drawVideoFrame(context, video, canvas.width, canvas.height, zoom);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       canvas.width = canvas.height = 0;
