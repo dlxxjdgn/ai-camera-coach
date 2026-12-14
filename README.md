@@ -31,6 +31,19 @@ HTTPS 빌드에서 인물이 화면에 들어올 때 얼굴 또는 자세 감지
 - **수평계 켜기**를 누르고 Safari에서 센서 접근을 허용합니다. 화면 중앙의 선과 기울기 값을 확인합니다. 휴대폰을 평평하게 눕히면 수평선을 숨깁니다. 조명은 카메라 영상 속 인물과 배경 픽셀을 사용해 어두움, 역광, 너무 밝음, 적정 상태를 안내합니다.
 - **자동 촬영 켜기**를 누른 뒤 인물의 위치와 조명을 맞춥니다. 88점 이상이며 구도와 조명이 양호한 상태에서 인물의 위치와 크기가 약 1.2초간 안정되면 한 장을 촬영합니다. 수평계를 켠 상태라면 센서가 수평에 가까운 값을 보고해야 합니다. **자동 촬영 취소**를 누르거나 카메라를 종료하면 대기가 해제됩니다. 자동 촬영한 사진은 미리보기 영상 해상도의 JPEG이며, **파일로 저장**을 눌러 보관할 수 있습니다.
 
+## 참고 사진과 음성 안내
+
+- **참고 사진 구도 맞추기**에서 인물이 보이는 사진을 선택합니다. 앱은 사진 속 인물의 위치와 크기를 추출해 미리보기 목표점과 100점 만점의 유사도를 표시합니다. 얼굴 또는 어깨 위치를 비교하므로 비슷한 카메라 방향과 화면 비율에서 사용하세요. **참고 사진 지우기**로 기본 구도 점수로 돌아갑니다.
+- **음성 안내 켜기**를 누르면 기기 내 한국어 음성으로 이동 안내를 읽습니다. 브라우저가 해당 음성을 제공하지 않으면 화면 안내를 이용할 수 있습니다. [로컬 음성 판별 · MDN](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)
+
+## 홈 화면 설치와 오프라인 사용
+
+1. 아이폰에서 HTTPS 주소를 Safari로 열고 **공유 → 홈 화면에 추가**를 선택합니다. **웹 앱으로 열기**가 보이면 켭니다. [아이폰 홈 화면 웹 앱 · Apple 지원](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios)
+2. 홈 화면 아이콘으로 온라인 상태에서 앱을 열고, 화면 아래 **홈 화면 설치 및 오프라인**에서 준비 완료를 확인합니다. 처음에는 앱과 모델 약 28.5 MB를 다운로드합니다.
+3. 연결을 끈 뒤 앱을 다시 열어 카메라, 구도 분석, 참고 사진 및 촬영을 사용할 수 있습니다. 오프라인에서 참고 사진을 선택할 때는 기기에 내려받아 둔 사진을 쓰세요.
+
+새 버전 안내가 뜨면 열려 있는 앱 창을 모두 닫고 다시 여세요. 정적 파일을 배포할 때는 `sw.js`의 캐시 버전을 올려 앱과 모델이 같은 버전으로 갱신되도록 합니다.
+
 ## GitHub Pages 배포 준비
 
 `index.html`과 `.nojekyll`은 저장소 루트에 있고, CSS와 JavaScript는 상대 경로로 로드합니다. 공개 저장소 생성과 배포 승인 후 코드를 푸시하고, GitHub **Settings → Pages**에서 **Deploy from a branch → main → /(root)**를 선택합니다. 생성된 HTTPS 주소에서 모바일 카메라를 검증합니다. [배포 소스 설정 · GitHub Docs](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
@@ -54,5 +67,7 @@ HTTPS 빌드에서 인물이 화면에 들어올 때 얼굴 또는 자세 감지
 | `src/vision.js`, `src/coach.js` | MediaPipe 로딩·추론과 코칭 수명 관리, 미리보기 가이드 표시 |
 | `src/composition.js` | 주요 피사체 선택, 구도 점수 및 카메라 이동 안내 |
 | `src/shooting-guide.js`, `src/level.js`, `src/auto-capture.js` | 촬영 추천 및 밝기 분석, 센서 수평계, 자동 촬영 판정과 취소 |
+| `src/reference.js`, `src/voice.js` | 로컬 참고 사진 분석과 한국어 음성 안내 |
+| `manifest.webmanifest`, `sw.js`, `src/offline.js` | 홈 화면 설치, 오프라인 캐시와 버전 상태 |
 | `vendor/mediapipe/` | 고정 버전 런타임, 로컬 모델, [출처와 라이선스](./vendor/mediapipe/README.md) |
 | `dev-server.mjs` | Windows 로컬 개발 서버 |

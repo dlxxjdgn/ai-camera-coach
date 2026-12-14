@@ -57,6 +57,7 @@ button, .button { cursor: pointer; font-weight: 650; font-size: .875rem; }
 #coach-toggle[aria-pressed="true"] { color: var(--accent); border-color: #6a845c; }
 .coach-reading { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .9rem; }
 .coach-score { white-space: nowrap; }
+#score-mode { display: block; }
 #coach-score { font-size: 1.8rem; font-weight: 750; color: var(--accent); font-variant-numeric: tabular-nums; }
 .coach-guide { margin: 0; font-size: .95rem; line-height: 1.4; }
 .coach-reading .message { margin-top: .2rem; }
@@ -66,6 +67,13 @@ button, .button { cursor: pointer; font-weight: 650; font-size: .875rem; }
 .shooting-control span { color: var(--muted); font-size: .85rem; line-height: 1.4; }
 .shooting-control progress { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
 .shooting-control button[aria-pressed="true"] { color: var(--accent); border-color: #6a845c; }
+.reference { margin-top: .75rem; }
+.reference label { display: block; font-size: .85rem; margin-bottom: .35rem; }
+.reference input { max-width: 100%; min-height: 44px; color: var(--muted); }
+.reference input::file-selector-button { padding: .5rem; margin-right: .45rem; }
+.reference img { display: block; max-width: 100%; max-height: 12rem; margin-top: .55rem; border-radius: .55rem; }
+#reference-remove { margin-top: .5rem; }
+footer details p { margin: 0 0 .55rem; }
 .device-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; }
 .device-picker label, .device-picker small { grid-column: 1 / -1; }
 .device-picker label, summary { font-size: .9rem; font-weight: 650; }

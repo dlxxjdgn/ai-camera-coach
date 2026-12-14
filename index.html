@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111418">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <title>촬영 코치 · AI Camera Coach</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="./icons/camera-192.png">
+  <link rel="apple-touch-icon" href="./icons/camera-180.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./src/app.js"></script>
 </head>
@@ -51,7 +53,7 @@
             <button id="coach-toggle" type="button" aria-pressed="true">구도 분석</button>
           </div>
           <div class="coach-reading">
-            <div class="coach-score"><span id="coach-score" aria-label="구도 점수">—</span><small> / 100점</small></div>
+            <div class="coach-score"><small id="score-mode">구도 점수</small><span id="coach-score">—</span><small> / 100점</small></div>
             <div>
               <p id="coach-guide" class="coach-guide" aria-live="polite">카메라 시작 후 분석합니다.</p>
               <p id="coach-detections" class="message" hidden></p>
@@ -72,6 +74,18 @@
             <span id="auto-label" role="status">자동 촬영이 꺼져 있습니다.</span>
             <progress id="auto-progress" max="1" value="0" aria-label="자동 촬영 준비" hidden></progress>
           </div>
+          <div class="shooting-control">
+            <button id="voice-toggle" type="button" aria-pressed="false" disabled>음성 안내 켜기</button>
+            <span id="voice-label" role="status">한국어 음성 안내가 꺼져 있습니다.</span>
+          </div>
+          <details class="reference">
+            <summary>참고 사진 구도 맞추기</summary>
+            <label for="reference-file">참고 사진 선택</label>
+            <input id="reference-file" type="file" accept="image/*" aria-describedby="reference-status">
+            <img id="reference-preview" alt="선택한 참고 사진" hidden>
+            <p id="reference-status" class="message" role="status">인물이 있는 참고 사진을 선택하세요.</p>
+            <button id="reference-remove" type="button" hidden>참고 사진 지우기</button>
+          </details>
         </div>
       </section>
 
@@ -126,7 +140,14 @@
         <p id="photo-error" class="message error" role="alert" hidden></p>
       </section>
     </div>
-    <footer>카메라 영상과 사진은 이 기기에서만 처리됩니다.</footer>
+    <footer>
+      <details>
+        <summary>홈 화면 설치 및 오프라인</summary>
+        <p>아이폰 Safari에서 <strong>공유 → 홈 화면에 추가</strong>를 선택하세요. <strong>웹 앱으로 열기</strong> 옵션이 보이면 켜세요. 설치한 앱을 온라인에서 한 번 열어 오프라인 준비를 마치세요.</p>
+        <p id="offline-status" role="status">오프라인 사용 가능 여부를 확인하는 중입니다.</p>
+      </details>
+      <p>카메라 영상과 사진은 이 기기에서만 처리됩니다.</p>
+    </footer>
   </main>
 </body>
 </html>

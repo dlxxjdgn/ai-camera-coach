@@ -10,6 +10,8 @@ const contentTypes = {
   wasm: 'application/wasm',
   task: 'application/octet-stream',
   tflite: 'application/octet-stream',
+  webmanifest: 'application/manifest+json',
+  png: 'image/png',
 };
 
 createServer(async (request, response) => {
@@ -17,7 +19,8 @@ createServer(async (request, response) => {
   const path = pathname === '/' ? '/index.html' : pathname;
   const isSource = /^\/src\/[a-z-]+\.js$/.test(path);
   const isVisionAsset = /^\/vendor\/mediapipe\/(vision_bundle\.mjs|pose_landmarker_lite\.task|blaze_face_short_range\.tflite|wasm\/vision_wasm_(nosimd_)?internal\.(js|wasm))$/.test(path);
-  if (path !== '/index.html' && path !== '/styles.css' && !isSource && !isVisionAsset) {
+  const isAppAsset = ['/index.html', '/styles.css', '/sw.js', '/manifest.webmanifest'].includes(path) || /^\/icons\/camera-(180|192|512)\.png$/.test(path);
+  if (!isAppAsset && !isSource && !isVisionAsset) {
     response.writeHead(404).end('Not found');
     return;
   }
