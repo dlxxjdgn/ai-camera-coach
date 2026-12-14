@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>카메라 테스트 · AI Camera Coach</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="page-header">
+      <p class="brand">AI Camera Coach</p>
+      <h1>카메라 테스트</h1>
+      <p>기기의 카메라 기능을 확인하고 테스트 사진을 저장하세요.</p>
+    </header>
+
+    <div class="workspace">
+      <section class="panel camera" aria-labelledby="preview-title">
+        <div class="panel-heading">
+          <h2 id="preview-title">미리보기</h2>
+          <span id="camera-state" class="state" data-state="idle">카메라 꺼짐</span>
+        </div>
+        <div class="viewfinder">
+          <video id="preview" autoplay muted playsinline aria-label="실시간 카메라 영상"></video>
+          <div id="preview-placeholder" class="placeholder">
+            <span class="focus-mark" aria-hidden="true"></span>
+            <p id="preview-hint">카메라를 시작하면 영상이 표시됩니다.</p>
+          </div>
+        </div>
+        <div class="camera-actions">
+          <button id="start" class="primary" type="button" disabled>카메라 시작</button>
+          <button id="flip" type="button" disabled>전면으로 전환</button>
+          <button id="stop" type="button" disabled>카메라 종료</button>
+          <button id="capture" type="button" disabled>사진 촬영</button>
+        </div>
+        <p id="status" class="message" role="status">카메라 기능을 확인하는 중입니다.</p>
+        <p id="error" class="message error" role="alert" hidden></p>
+      </section>
+
+      <section class="panel diagnostics" aria-labelledby="diagnostics-title">
+        <div class="panel-heading"><h2 id="diagnostics-title">카메라 진단</h2></div>
+        <div class="device-picker">
+          <label for="device">카메라 목록</label>
+          <select id="device" disabled><option value="">방향으로 선택</option></select>
+          <button id="refresh" type="button" disabled>목록 새로고침</button>
+          <small id="device-note">기기 이름은 카메라를 허용한 뒤 표시될 수 있습니다.</small>
+        </div>
+        <dl class="metrics">
+          <div><dt>보고된 방향</dt><dd id="facing">—</dd></div>
+          <div><dt>실제 미리보기</dt><dd id="resolution">—</dd></div>
+          <div><dt>현재 FPS</dt><dd id="fps">—</dd></div>
+          <div><dt>트랙 설정</dt><dd id="track-settings">—</dd></div>
+          <div><dt>지원 해상도 범위</dt><dd id="resolution-range">—</dd></div>
+        </dl>
+        <details>
+          <summary>해상도 시험</summary>
+          <div class="device-picker resolution-picker">
+            <label for="preset">요청할 영상 크기</label>
+            <select id="preset" disabled>
+              <option value="">기본 (1080p 선호)</option>
+              <option value="640x480">640 × 480</option>
+              <option value="1280x720">1280 × 720</option>
+              <option value="1920x1080">1920 × 1080</option>
+            </select>
+            <button id="apply-resolution" type="button" disabled>시험</button>
+            <small id="preset-result" role="status">카메라를 시작한 뒤 해상도를 요청할 수 있습니다.</small>
+          </div>
+        </details>
+        <details open>
+          <summary>카메라 제어</summary>
+          <dl id="controls" class="metrics compact"></dl>
+        </details>
+        <details>
+          <summary>브라우저 호환성</summary>
+          <dl id="compatibility" class="metrics compact"></dl>
+        </details>
+      </section>
+
+      <section id="photo-panel" class="panel photo" aria-labelledby="photo-title" hidden>
+        <div class="panel-heading"><h2 id="photo-title">촬영한 사진</h2></div>
+        <img id="photo" alt="마지막으로 촬영한 사진">
+        <p id="photo-meta" class="message" role="status"></p>
+        <div class="photo-actions">
+          <a id="download" class="button primary" download>파일로 저장</a>
+          <button id="share" type="button" hidden>공유 메뉴 열기</button>
+          <button id="discard" type="button">사진 지우기</button>
+        </div>
+        <p id="photo-error" class="message error" role="alert" hidden></p>
+      </section>
+    </div>
+    <footer>카메라 영상과 사진은 이 기기에서만 처리됩니다.</footer>
+  </main>
+</body>
+</html>
