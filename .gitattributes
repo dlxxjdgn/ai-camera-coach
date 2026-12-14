@@ -1,0 +1,5 @@
+/vendor/mediapipe/vision_bundle.mjs -text
+/vendor/mediapipe/*.task -text
+/vendor/mediapipe/*.tflite -text
+/vendor/mediapipe/wasm/* -text
+/vendor/mediapipe/LICENSE -text
