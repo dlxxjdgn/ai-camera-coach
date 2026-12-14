@@ -32,7 +32,9 @@ h2 { margin: 0; font-size: 1.08rem; }
 .state::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .4rem; border-radius: 50%; background: currentColor; }
 .state[data-state="live"] { color: var(--accent); }
 .viewfinder { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--border); border-radius: .65rem; background: #0b0f13; }
+.viewfinder[data-orientation="portrait"] { aspect-ratio: 3 / 4; max-height: 62vh; }
 video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.composition-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .placeholder { position: relative; display: grid; justify-items: center; gap: .8rem; color: var(--muted); padding: 1rem; text-align: center; }
 .placeholder p { margin: 0; font-size: .875rem; }
 .focus-mark { width: 2.5rem; height: 2rem; color: var(--accent); background: linear-gradient(currentColor, currentColor) left top / 9px 2px, linear-gradient(currentColor, currentColor) right top / 9px 2px, linear-gradient(currentColor, currentColor) left bottom / 9px 2px, linear-gradient(currentColor, currentColor) right bottom / 9px 2px, linear-gradient(currentColor, currentColor) left top / 2px 9px, linear-gradient(currentColor, currentColor) right top / 2px 9px, linear-gradient(currentColor, currentColor) left bottom / 2px 9px, linear-gradient(currentColor, currentColor) right bottom / 2px 9px; background-repeat: no-repeat; }
@@ -46,6 +48,14 @@ button, .button { cursor: pointer; font-weight: 650; font-size: .875rem; }
 .message, small, footer { color: var(--muted); font-size: .85rem; line-height: 1.55; }
 .message { margin: .8rem 0 0; overflow-wrap: anywhere; }
 .error { color: #ffc1b8; }
+.coach { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: .8rem; }
+.coach .panel-heading { margin-bottom: .7rem; }
+#coach-toggle[aria-pressed="true"] { color: var(--accent); border-color: #6a845c; }
+.coach-reading { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .9rem; }
+.coach-score { white-space: nowrap; }
+#coach-score { font-size: 1.8rem; font-weight: 750; color: var(--accent); font-variant-numeric: tabular-nums; }
+.coach-guide { margin: 0; font-size: .95rem; line-height: 1.4; }
+.coach-reading .message { margin-top: .2rem; }
 .device-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; }
 .device-picker label, .device-picker small { grid-column: 1 / -1; }
 .device-picker label, summary { font-size: .9rem; font-weight: 650; }
