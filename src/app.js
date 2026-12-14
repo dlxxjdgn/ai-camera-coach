@@ -4,6 +4,9 @@ import { captureVideoFrame, hasImageCapture, photoFile, takePhoto } from './phot
 import { createCoach } from './coach.js';
 import { createAutoCapture } from './auto-capture.js';
 import { createLevel } from './level.js';
+import { createReference } from './reference.js';
+import { createVoice } from './voice.js';
+import { registerOffline } from './offline.js';
 import { analyzeLight, recommendAngle, recommendPose, recommendZoom, subjectRegion } from './shooting-guide.js';
 
 const byId = (id) => document.getElementById(id);
@@ -13,7 +16,17 @@ const levelToggle = byId('level-toggle');
 const autoToggle = byId('auto-toggle');
 const level = createLevel(levelToggle, byId('level-indicator'), byId('level-label'));
 const auto = createAutoCapture(autoToggle, byId('auto-label'), byId('auto-progress'), () => capture(true));
-const coach = createCoach(video, byId('composition-overlay'), byId('coach-score'), byId('coach-guide'), byId('coach-detections'), updateShootingGuides);
+const voiceToggle = byId('voice-toggle');
+const voice = createVoice(voiceToggle, byId('voice-label'));
+const reference = createReference(byId('reference-file'), byId('reference-preview'), byId('reference-remove'), byId('reference-status'), () => {
+  auto.cancel();
+  byId('score-mode').textContent = reference.read() ? '참고 사진 유사도' : '구도 점수';
+  byId('coach-score').textContent = '—';
+}, (busy) => {
+  if (previewing && busy) coach.stop('참고 사진을 분석한 뒤 코칭을 재개합니다.');
+  if (previewing && !busy && coachingEnabled) coach.start();
+});
+const coach = createCoach(video, byId('composition-overlay'), byId('coach-score'), byId('coach-guide'), byId('coach-detections'), updateShootingGuides, reference.read);
 const guideFields = ['angle-tip', 'zoom-tip', 'pose-tip', 'light-tip'].map(byId);
 let coachingEnabled = true;
 let analysisReady = false;
@@ -64,6 +77,7 @@ function renderState() {
   byId('capture').disabled = !previewing || capturing || changingResolution || video.readyState < 2 || !video.videoWidth;
   levelToggle.disabled = !previewing;
   autoToggle.disabled = byId('capture').disabled || !analysisReady;
+  voiceToggle.disabled = !previewing || !coachingEnabled;
 }
 
 function updateShootingGuides(frame, now) {
@@ -76,13 +90,15 @@ function updateShootingGuides(frame, now) {
     auto.cancel();
     return;
   }
-  const { result, subject, pixels, width, height } = frame;
+  const { result, subject, reference: target, pixels, width, height } = frame;
   const roll = level.read();
   const light = pixels ? analyzeLight(pixels, subjectRegion(subject)) : { kind: 'unknown', text: '조명 정보를 읽을 수 없습니다.' };
   const poseTip = Number.isFinite(roll) && Math.abs(roll) > 3 ? '수평을 맞춘 뒤 자세를 확인하세요.'
     : recommendPose(subject.shoulders, width, height);
-  const tips = [recommendAngle(result, roll), recommendZoom(subject.scale, trackZoom, zoomRange), poseTip, light.text];
+  const zoomScale = target ? result?.zoomScale : subject.scale;
+  const tips = [recommendAngle(result, roll), recommendZoom(zoomScale, trackZoom, zoomRange), poseTip, light.text];
   guideFields.forEach((field, index) => { if (field.textContent !== tips[index]) field.textContent = tips[index]; });
+  if (!document.hidden) voice.guide(result?.guidance, now);
   if (!autoToggle.disabled && !document.hidden) {
     auto.observe(result && { ...result, anchor: subject.anchor, scale: subject.scale?.value, light: light.kind, roll }, now);
   }
@@ -185,6 +201,7 @@ function stopCamera(message, error = '') {
   stream = undefined;
   video.pause();
   video.srcObject = null;
+  voice.stop();
   level.stop();
   coach.stop(coachingEnabled ? undefined : '구도 분석이 꺼져 있습니다.');
   byId('fps').textContent = '—';
@@ -227,7 +244,7 @@ async function startCamera() {
     renderTrack(track);
     renderPreviewSize();
     stopFps = watchFps(video, (rate) => { byId('fps').textContent = rate; });
-    if (coachingEnabled) coach.start();
+    if (coachingEnabled && !reference.isBusy()) coach.start();
     const message = result.usedDefault
       ? '후면 카메라를 지정할 수 없어 기본 카메라를 열었습니다.'
       : '카메라 영상이 표시됩니다.';
@@ -335,8 +352,12 @@ byId('apply-resolution').addEventListener('click', testResolution);
 coachToggle.addEventListener('click', () => {
   coachingEnabled = !coachingEnabled;
   coachToggle.setAttribute('aria-pressed', String(coachingEnabled));
-  if (previewing && coachingEnabled) coach.start();
-  else coach.stop(coachingEnabled ? undefined : '구도 분석이 꺼져 있습니다.');
+  if (previewing && coachingEnabled && !reference.isBusy()) coach.start();
+  else {
+    voice.stop();
+    coach.stop(coachingEnabled ? undefined : '구도 분석이 꺼져 있습니다.');
+    renderState();
+  }
 });
 byId('share').addEventListener('click', async () => {
   const file = lastFile;
@@ -372,6 +393,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => {
   if (session) stopCamera('페이지를 떠나 카메라를 종료했습니다.');
   clearPhoto();
+  reference.clear();
 });
 
 renderCompatibility();
@@ -381,3 +403,4 @@ byId('refresh').disabled = !canList;
 setMessage(canStart ? '카메라 시작을 누르면 접근 권한을 요청합니다.' : '이 환경에서 카메라를 시작할 수 없습니다.',
   canStart ? '' : window.isSecureContext ? '브라우저에서 카메라 미리보기 API를 제공하지 않습니다.' : 'HTTPS 또는 이 기기의 localhost에서 열어 주세요.');
 void listCameras();
+void registerOffline(byId('offline-status'));

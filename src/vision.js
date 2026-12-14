@@ -1,11 +1,19 @@
 const assets = new URL('../vendor/mediapipe/', import.meta.url);
 const maxInputSide = 480;
+let setup = Promise.resolve();
 
 function checkActive(signal) {
   if (signal.aborted) throw new DOMException('Analysis stopped', 'AbortError');
 }
 
-export async function openVision(signal) {
+export function openVision(signal, mode = 'VIDEO') {
+  const pending = setup.then(() => createVision(signal, mode));
+  setup = pending.catch(() => {});
+  return pending;
+}
+
+async function createVision(signal, mode) {
+  checkActive(signal);
   const { FilesetResolver, FaceDetector, PoseLandmarker } = await import(new URL('vision_bundle.mjs', assets));
   checkActive(signal);
   const files = await FilesetResolver.forVisionTasks(new URL('wasm', assets).href);
@@ -19,7 +27,7 @@ export async function openVision(signal) {
   const sampleContext = lightSample.getContext('2d', { alpha: false, willReadFrequently: true });
   const options = (file) => ({
     baseOptions: { modelAssetPath: new URL(file, assets).href, delegate: 'CPU' },
-    runningMode: 'VIDEO',
+    runningMode: mode,
   });
 
   let detector;
@@ -50,18 +58,21 @@ export async function openVision(signal) {
 
   return {
     close,
-    read(video, timestamp) {
-      const ratio = Math.min(1, maxInputSide / Math.max(video.videoWidth, video.videoHeight));
-      const width = Math.max(1, Math.round(video.videoWidth * ratio));
-      const height = Math.max(1, Math.round(video.videoHeight * ratio));
+    read(input, timestamp) {
+      const video = mode === 'VIDEO';
+      const inputWidth = video ? input.videoWidth : input.naturalWidth;
+      const inputHeight = video ? input.videoHeight : input.naturalHeight;
+      const ratio = Math.min(1, maxInputSide / Math.max(inputWidth, inputHeight));
+      const width = Math.max(1, Math.round(inputWidth * ratio));
+      const height = Math.max(1, Math.round(inputHeight * ratio));
       if (source.width !== width) source.width = width;
       if (source.height !== height) source.height = height;
-      context.drawImage(video, 0, 0, width, height);
-      sampleContext?.drawImage(source, 0, 0, lightSample.width, lightSample.height);
+      context.drawImage(input, 0, 0, width, height);
+      if (video) sampleContext?.drawImage(source, 0, 0, lightSample.width, lightSample.height);
       return {
-        detections: detector.detectForVideo(source, timestamp).detections,
-        pose: landmarker.detectForVideo(source, timestamp).landmarks[0],
-        pixels: sampleContext?.getImageData(0, 0, lightSample.width, lightSample.height),
+        detections: (video ? detector.detectForVideo(source, timestamp) : detector.detect(source)).detections,
+        pose: (video ? landmarker.detectForVideo(source, timestamp) : landmarker.detect(source)).landmarks[0],
+        pixels: video ? sampleContext?.getImageData(0, 0, lightSample.width, lightSample.height) : undefined,
         width, height,
       };
     },

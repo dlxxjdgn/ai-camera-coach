@@ -1,5 +1,6 @@
 import { evaluateComposition, locateSubject } from './composition.js';
 import { openVision } from './vision.js';
+import { matchReference } from './reference.js';
 
 const minInterval = 165;
 
@@ -65,7 +66,7 @@ function drawOverlay(overlay, video, subject, result) {
 
 const displayText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
 
-export function createCoach(video, overlay, score, guide, detections, onFrame) {
+export function createCoach(video, overlay, score, guide, detections, onFrame, readReference) {
   let session;
   let pendingSetup = Promise.resolve();
 
@@ -103,6 +104,7 @@ export function createCoach(video, overlay, score, guide, detections, onFrame) {
     let previousResult;
     let previousVideoTime = -1;
     let previousSize = '';
+    let previousReference;
     let nextAnalysis = 0;
     let lastFrame = performance.now();
     let waitingForFrame = false;
@@ -123,11 +125,14 @@ export function createCoach(video, overlay, score, guide, detections, onFrame) {
           const { detections: faces, pose, pixels, width, height } = current.vision.read(video, began);
           const subject = locateSubject(faces, pose, width, height);
           const size = `${width}×${height}`;
-          const result = evaluateComposition(subject, previousSize === size ? previousResult : null);
+          const reference = readReference();
+          const previous = previousSize === size && previousReference === reference ? previousResult : null;
+          const result = reference ? matchReference(subject, reference, previous) : evaluateComposition(subject, previous);
           render(result?.guidance || '인물이 화면에 들어오도록 카메라를 맞춰 주세요.', subject, result);
-          onFrame({ subject, result, pixels, width, height }, now);
+          onFrame({ subject, result, reference, pixels, width, height }, now);
           previousResult = result;
           previousSize = size;
+          previousReference = reference;
           nextAnalysis = now + Math.max(minInterval, (performance.now() - began) * 4);
           lastFrame = now;
           waitingForFrame = false;
