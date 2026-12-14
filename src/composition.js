@@ -89,5 +89,7 @@ export function evaluateComposition(subject, previous) {
   if (moves.length) guidance = `카메라를 ${moves.join(' · ')} 방향으로 움직이세요.`;
   else if (scale && scale.value < scale.min) guidance = '카메라를 피사체에 조금 가까이 옮기세요.';
   else if ((scale && scale.value > scale.max) || margin < 0.03) guidance = '카메라를 피사체에서 조금 멀리 옮기세요.';
-  return { anchor, target, score, guidance };
+  const aligned = Boolean(extent && scale && scaleError === 0 && margin >= 0.03 &&
+    Math.abs(raw.x - target.x) <= tolerance && Math.abs(raw.y - target.y) <= tolerance);
+  return { anchor, target, score, guidance, aligned };
 }

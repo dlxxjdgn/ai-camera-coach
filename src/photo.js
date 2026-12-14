@@ -3,7 +3,7 @@ export function hasImageCapture() {
     typeof globalThis.ImageCapture.prototype.takePhoto === 'function';
 }
 
-function snapshot(video) {
+export function captureVideoFrame(video) {
   if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
     throw new DOMException('No frame available', 'InvalidStateError');
   }
@@ -40,7 +40,7 @@ export async function takePhoto(video, track, isCurrent) {
     }
   }
   if (!isCurrent()) throw new DOMException('Camera changed', 'AbortError');
-  return { blob: await snapshot(video), method: 'Canvas', fallbackReason };
+  return { blob: await captureVideoFrame(video), method: 'Canvas', fallbackReason };
 }
 
 export function photoFile(blob) {

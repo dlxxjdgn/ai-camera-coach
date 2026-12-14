@@ -13,6 +13,10 @@ export async function openVision(signal) {
   const source = document.createElement('canvas');
   const context = source.getContext('2d', { alpha: false });
   if (!context) throw new Error('Canvas 2D unavailable');
+  const lightSample = document.createElement('canvas');
+  lightSample.width = 48;
+  lightSample.height = 36;
+  const sampleContext = lightSample.getContext('2d', { alpha: false, willReadFrequently: true });
   const options = (file) => ({
     baseOptions: { modelAssetPath: new URL(file, assets).href, delegate: 'CPU' },
     runningMode: 'VIDEO',
@@ -26,6 +30,7 @@ export async function openVision(signal) {
     } finally {
       detector?.close();
       source.width = source.height = 0;
+      lightSample.width = lightSample.height = 0;
     }
   }
 
@@ -52,9 +57,11 @@ export async function openVision(signal) {
       if (source.width !== width) source.width = width;
       if (source.height !== height) source.height = height;
       context.drawImage(video, 0, 0, width, height);
+      sampleContext?.drawImage(source, 0, 0, lightSample.width, lightSample.height);
       return {
         detections: detector.detectForVideo(source, timestamp).detections,
         pose: landmarker.detectForVideo(source, timestamp).landmarks[0],
+        pixels: sampleContext?.getImageData(0, 0, lightSample.width, lightSample.height),
         width, height,
       };
     },
