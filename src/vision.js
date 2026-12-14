@@ -1,0 +1,62 @@
+const assets = new URL('../vendor/mediapipe/', import.meta.url);
+const maxInputSide = 480;
+
+function checkActive(signal) {
+  if (signal.aborted) throw new DOMException('Analysis stopped', 'AbortError');
+}
+
+export async function openVision(signal) {
+  const { FilesetResolver, FaceDetector, PoseLandmarker } = await import(new URL('vision_bundle.mjs', assets));
+  checkActive(signal);
+  const files = await FilesetResolver.forVisionTasks(new URL('wasm', assets).href);
+  checkActive(signal);
+  const source = document.createElement('canvas');
+  const context = source.getContext('2d', { alpha: false });
+  if (!context) throw new Error('Canvas 2D unavailable');
+  const options = (file) => ({
+    baseOptions: { modelAssetPath: new URL(file, assets).href, delegate: 'CPU' },
+    runningMode: 'VIDEO',
+  });
+
+  let detector;
+  let landmarker;
+  function close() {
+    try {
+      landmarker?.close();
+    } finally {
+      detector?.close();
+      source.width = source.height = 0;
+    }
+  }
+
+  try {
+    detector = await FaceDetector.createFromOptions(files, {
+      ...options('blaze_face_short_range.tflite'), minDetectionConfidence: 0.55,
+    });
+    checkActive(signal);
+    landmarker = await PoseLandmarker.createFromOptions(files, {
+      ...options('pose_landmarker_lite.task'), numPoses: 1, outputSegmentationMasks: false,
+    });
+    checkActive(signal);
+  } catch (error) {
+    close();
+    throw error;
+  }
+
+  return {
+    close,
+    read(video, timestamp) {
+      const ratio = Math.min(1, maxInputSide / Math.max(video.videoWidth, video.videoHeight));
+      const width = Math.max(1, Math.round(video.videoWidth * ratio));
+      const height = Math.max(1, Math.round(video.videoHeight * ratio));
+      if (source.width !== width) source.width = width;
+      if (source.height !== height) source.height = height;
+      context.drawImage(video, 0, 0, width, height);
+      return {
+        detections: detector.detectForVideo(source, timestamp).detections,
+        pose: landmarker.detectForVideo(source, timestamp).landmarks[0],
+        width, height,
+      };
+    },
+  };
+}

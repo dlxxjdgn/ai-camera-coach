@@ -1,9 +1,13 @@
 import { errorMessage, openCamera, releaseStream, requestResolution } from './camera.js';
 import { cameraControls, supportedValue, watchFps } from './diagnostics.js';
 import { hasImageCapture, photoFile, takePhoto } from './photo.js';
+import { createCoach } from './coach.js';
 
 const byId = (id) => document.getElementById(id);
 const video = byId('preview');
+const coachToggle = byId('coach-toggle');
+const coach = createCoach(video, byId('composition-overlay'), byId('coach-score'), byId('coach-guide'), byId('coach-detections'));
+let coachingEnabled = true;
 const media = navigator.mediaDevices;
 const canStart = window.isSecureContext && typeof media?.getUserMedia === 'function' &&
   'srcObject' in video;
@@ -108,6 +112,7 @@ function renderTrack(track) {
 function renderPreviewSize() {
   byId('resolution').textContent = previewing && video.videoWidth && video.videoHeight
     ? `${video.videoWidth} × ${video.videoHeight} px` : '—';
+  video.parentElement.dataset.orientation = previewing && video.videoHeight > video.videoWidth ? 'portrait' : 'landscape';
   renderState();
 }
 
@@ -143,6 +148,7 @@ function stopCamera(message, error = '') {
   stream = undefined;
   video.pause();
   video.srcObject = null;
+  coach.stop(coachingEnabled ? undefined : '구도 분석이 꺼져 있습니다.');
   byId('fps').textContent = '—';
   byId('preset').value = '';
   byId('preset-result').textContent = '카메라를 시작한 뒤 해상도를 요청할 수 있습니다.';
@@ -183,6 +189,7 @@ async function startCamera() {
     renderTrack(track);
     renderPreviewSize();
     stopFps = watchFps(video, (rate) => { byId('fps').textContent = rate; });
+    if (coachingEnabled) coach.start();
     const message = result.usedDefault
       ? '후면 카메라를 지정할 수 없어 기본 카메라를 열었습니다.'
       : '카메라 영상이 표시됩니다.';
@@ -280,6 +287,12 @@ byId('device').addEventListener('change', (event) => {
 byId('refresh').addEventListener('click', listCameras);
 byId('capture').addEventListener('click', capture);
 byId('apply-resolution').addEventListener('click', testResolution);
+coachToggle.addEventListener('click', () => {
+  coachingEnabled = !coachingEnabled;
+  coachToggle.setAttribute('aria-pressed', String(coachingEnabled));
+  if (previewing && coachingEnabled) coach.start();
+  else coach.stop(coachingEnabled ? undefined : '구도 분석이 꺼져 있습니다.');
+});
 byId('share').addEventListener('click', async () => {
   const file = lastFile;
   byId('photo-error').hidden = true;
