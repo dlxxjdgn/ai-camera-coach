@@ -1,13 +1,24 @@
 import { errorMessage, openCamera, releaseStream, requestResolution } from './camera.js';
 import { cameraControls, supportedValue, watchFps } from './diagnostics.js';
-import { hasImageCapture, photoFile, takePhoto } from './photo.js';
+import { captureVideoFrame, hasImageCapture, photoFile, takePhoto } from './photo.js';
 import { createCoach } from './coach.js';
+import { createAutoCapture } from './auto-capture.js';
+import { createLevel } from './level.js';
+import { analyzeLight, recommendAngle, recommendPose, recommendZoom, subjectRegion } from './shooting-guide.js';
 
 const byId = (id) => document.getElementById(id);
 const video = byId('preview');
 const coachToggle = byId('coach-toggle');
-const coach = createCoach(video, byId('composition-overlay'), byId('coach-score'), byId('coach-guide'), byId('coach-detections'));
+const levelToggle = byId('level-toggle');
+const autoToggle = byId('auto-toggle');
+const level = createLevel(levelToggle, byId('level-indicator'), byId('level-label'));
+const auto = createAutoCapture(autoToggle, byId('auto-label'), byId('auto-progress'), () => capture(true));
+const coach = createCoach(video, byId('composition-overlay'), byId('coach-score'), byId('coach-guide'), byId('coach-detections'), updateShootingGuides);
+const guideFields = ['angle-tip', 'zoom-tip', 'pose-tip', 'light-tip'].map(byId);
 let coachingEnabled = true;
+let analysisReady = false;
+let trackZoom;
+let zoomRange;
 const media = navigator.mediaDevices;
 const canStart = window.isSecureContext && typeof media?.getUserMedia === 'function' &&
   'srcObject' in video;
@@ -51,6 +62,30 @@ function renderState() {
   byId('preset').disabled = !canTestResolution || changingResolution || capturing;
   byId('apply-resolution').disabled = byId('preset').disabled;
   byId('capture').disabled = !previewing || capturing || changingResolution || video.readyState < 2 || !video.videoWidth;
+  levelToggle.disabled = !previewing;
+  autoToggle.disabled = byId('capture').disabled || !analysisReady;
+}
+
+function updateShootingGuides(frame, now) {
+  if (analysisReady !== Boolean(frame)) {
+    analysisReady = Boolean(frame);
+    renderState();
+  }
+  if (!frame) {
+    guideFields.forEach((field) => { field.textContent = '—'; });
+    auto.cancel();
+    return;
+  }
+  const { result, subject, pixels, width, height } = frame;
+  const roll = level.read();
+  const light = pixels ? analyzeLight(pixels, subjectRegion(subject)) : { kind: 'unknown', text: '조명 정보를 읽을 수 없습니다.' };
+  const poseTip = Number.isFinite(roll) && Math.abs(roll) > 3 ? '수평을 맞춘 뒤 자세를 확인하세요.'
+    : recommendPose(subject.shoulders, width, height);
+  const tips = [recommendAngle(result, roll), recommendZoom(subject.scale, trackZoom, zoomRange), poseTip, light.text];
+  guideFields.forEach((field, index) => { if (field.textContent !== tips[index]) field.textContent = tips[index]; });
+  if (!autoToggle.disabled && !document.hidden) {
+    auto.observe(result && { ...result, anchor: subject.anchor, scale: subject.scale?.value, light: light.kind, roll }, now);
+  }
 }
 
 function nextFacing() {
@@ -97,6 +132,8 @@ function renderTrack(track) {
   }
 
   reportedFacing = settings.facingMode;
+  trackZoom = settings.zoom;
+  zoomRange = capabilities?.zoom;
   byId('facing').textContent = track ? directions[reportedFacing] || '브라우저에 노출 안 됨' : '—';
   byId('track-settings').textContent = track
     ? `${settings.width && settings.height ? `${settings.width} × ${settings.height}` : '해상도 미노출'} · ${settings.frameRate ? `${settings.frameRate.toFixed(1)} fps` : 'FPS 미노출'}`
@@ -148,6 +185,7 @@ function stopCamera(message, error = '') {
   stream = undefined;
   video.pause();
   video.srcObject = null;
+  level.stop();
   coach.stop(coachingEnabled ? undefined : '구도 분석이 꺼져 있습니다.');
   byId('fps').textContent = '—';
   byId('preset').value = '';
@@ -209,6 +247,7 @@ async function testResolution() {
   const selection = byId('preset');
   const result = byId('preset-result');
   changingResolution = true;
+  auto.cancel();
   renderState();
   result.textContent = '해상도를 요청하는 중입니다.';
   try {
@@ -238,8 +277,9 @@ function clearPhoto() {
   byId('photo-panel').hidden = true;
 }
 
-async function capture() {
+async function capture(automatic = false) {
   if (byId('capture').disabled) return;
+  if (!automatic) auto.cancel();
   const currentSession = session;
   const isCurrent = () => session === currentSession;
   capturing = true;
@@ -247,22 +287,27 @@ async function capture() {
   if (lastFile) byId('photo-error').hidden = true;
   setMessage('사진을 촬영하는 중입니다.');
   try {
-    const { blob, method, fallbackReason } = await takePhoto(video, stream.getVideoTracks()[0], isCurrent);
+    const { blob, method, fallbackReason } = automatic ? { blob: await captureVideoFrame(video), method: 'Canvas' }
+      : await takePhoto(video, stream.getVideoTracks()[0], isCurrent);
     if (!isCurrent()) return;
     const file = photoFile(blob);
     const url = URL.createObjectURL(blob);
     clearPhoto();
     lastFile = file;
     photoUrl = url;
-    byId('photo-meta').textContent = `${method} · ${Math.ceil(blob.size / 1024)} KB${fallbackReason ? ` · ImageCapture 실패 (${fallbackReason})` : ''}`;
+    byId('photo-meta').textContent = `${automatic ? '자동 촬영 · ' : ''}${method} · ${Math.ceil(blob.size / 1024)} KB${fallbackReason ? ` · ImageCapture 실패 (${fallbackReason})` : ''}`;
     byId('photo').src = photoUrl;
     byId('download').href = photoUrl;
     byId('download').download = lastFile.name;
     byId('share').hidden = typeof navigator.share !== 'function' || !navigator.canShare?.({ files: [lastFile] });
     byId('photo-panel').hidden = false;
+    if (automatic) auto.cancel('자동 촬영한 사진을 저장할 수 있습니다.');
     setMessage('사진을 촬영했습니다. 아래 사진 영역에서 저장할 수 있습니다.');
   } catch (error) {
-    if (isCurrent()) setMessage('촬영하지 못했습니다.', errorMessage(error));
+    if (isCurrent()) {
+      if (automatic) auto.cancel('자동 촬영에 실패했습니다.');
+      setMessage('촬영하지 못했습니다.', errorMessage(error));
+    }
   } finally {
     if (isCurrent()) {
       capturing = false;
@@ -285,7 +330,7 @@ byId('device').addEventListener('change', (event) => {
   if (previewing) void startCamera();
 });
 byId('refresh').addEventListener('click', listCameras);
-byId('capture').addEventListener('click', capture);
+byId('capture').addEventListener('click', () => { void capture(); });
 byId('apply-resolution').addEventListener('click', testResolution);
 coachToggle.addEventListener('click', () => {
   coachingEnabled = !coachingEnabled;

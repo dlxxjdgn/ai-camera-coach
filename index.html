@@ -28,6 +28,10 @@
         <div class="viewfinder">
           <video id="preview" autoplay muted playsinline aria-label="실시간 카메라 영상"></video>
           <canvas id="composition-overlay" class="composition-overlay" aria-hidden="true" hidden></canvas>
+          <svg id="level-indicator" class="level-indicator" viewBox="0 0 100 100" aria-hidden="true" hidden>
+            <path d="M15 50h70"/>
+            <line x1="24" y1="50" x2="76" y2="50"/>
+          </svg>
           <div id="preview-placeholder" class="placeholder">
             <span class="focus-mark" aria-hidden="true"></span>
             <p id="preview-hint">카메라를 시작하면 영상이 표시됩니다.</p>
@@ -52,6 +56,21 @@
               <p id="coach-guide" class="coach-guide" aria-live="polite">카메라 시작 후 분석합니다.</p>
               <p id="coach-detections" class="message" hidden></p>
             </div>
+          </div>
+          <dl class="metrics shooting-tips">
+            <div><dt>촬영 각도</dt><dd id="angle-tip">—</dd></div>
+            <div><dt>줌 배율</dt><dd id="zoom-tip">—</dd></div>
+            <div><dt>인물 포즈</dt><dd id="pose-tip">—</dd></div>
+            <div><dt>조명</dt><dd id="light-tip">—</dd></div>
+          </dl>
+          <div class="shooting-control">
+            <button id="level-toggle" type="button" aria-pressed="false" disabled>수평계 켜기</button>
+            <span id="level-label">센서를 켜면 좌우 기울기를 표시합니다.</span>
+          </div>
+          <div class="shooting-control">
+            <button id="auto-toggle" type="button" aria-pressed="false" disabled>자동 촬영 켜기</button>
+            <span id="auto-label" role="status">자동 촬영이 꺼져 있습니다.</span>
+            <progress id="auto-progress" max="1" value="0" aria-label="자동 촬영 준비" hidden></progress>
           </div>
         </div>
       </section>

@@ -65,7 +65,7 @@ function drawOverlay(overlay, video, subject, result) {
 
 const displayText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
 
-export function createCoach(video, overlay, score, guide, detections) {
+export function createCoach(video, overlay, score, guide, detections, onFrame) {
   let session;
   let pendingSetup = Promise.resolve();
 
@@ -92,6 +92,7 @@ export function createCoach(video, overlay, score, guide, detections) {
     }
     overlay.width = overlay.height = 0;
     render(message);
+    onFrame(null);
   }
 
   function start() {
@@ -119,11 +120,12 @@ export function createCoach(video, overlay, score, guide, detections) {
         if (now >= nextAnalysis && changed && video.readyState >= 2 && video.videoWidth && !video.paused) {
           previousVideoTime = video.currentTime;
           const began = performance.now();
-          const { detections: faces, pose, width, height } = current.vision.read(video, began);
+          const { detections: faces, pose, pixels, width, height } = current.vision.read(video, began);
           const subject = locateSubject(faces, pose, width, height);
           const size = `${width}×${height}`;
           const result = evaluateComposition(subject, previousSize === size ? previousResult : null);
           render(result?.guidance || '인물이 화면에 들어오도록 카메라를 맞춰 주세요.', subject, result);
+          onFrame({ subject, result, pixels, width, height }, now);
           previousResult = result;
           previousSize = size;
           nextAnalysis = now + Math.max(minInterval, (performance.now() - began) * 4);
@@ -133,6 +135,7 @@ export function createCoach(video, overlay, score, guide, detections) {
           waitingForFrame = true;
           previousResult = null;
           render('새 카메라 프레임을 기다리는 중입니다.');
+          onFrame(null);
         }
         current.frame = requestAnimationFrame(tick);
       } catch (error) {
