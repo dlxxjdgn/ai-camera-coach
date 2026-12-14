@@ -95,3 +95,37 @@ footer { margin-top: 1.4rem; }
   .camera-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .diagnostics { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.shell { max-width: 64rem; padding-top: max(1rem, env(safe-area-inset-top)); }
+.page-header { margin-bottom: .75rem; }
+h1 { font-size: clamp(1.3rem, 4.5vw, 2rem); }
+.camera { background: #12171b; }
+.camera-toolbar { gap: .45rem; margin-bottom: .6rem; }
+.camera-toolbar h2 { font-size: .86rem; }
+.camera-toolbar .state { margin-left: auto; }
+.viewfinder, .viewfinder[data-orientation="portrait"] { aspect-ratio: 4 / 3; max-height: 59vh; }
+.viewfinder[data-zoom-ready="true"] { touch-action: none; }
+.zoom-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.zoom-dock { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .55rem; margin: .65rem 0; }
+.zoom-presets { display: flex; gap: .3rem; }
+.zoom-presets button { min-width: 44px; border-radius: 1.5rem; padding-inline: .45rem; }
+.zoom-presets button[aria-pressed="true"] { color: #10200d; background: var(--accent); }
+.zoom-dial { display: flex; align-items: center; gap: .35rem; color: var(--muted); font-size: .85rem; }
+.zoom-dial span { min-width: 2.5rem; }
+.zoom-dial input { width: clamp(4.5rem, 19vw, 7rem); min-height: 44px; accent-color: var(--accent); }
+.scene-mode { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: .65rem; padding: .1rem; margin: 0; }
+.scene-mode label { position: relative; }
+.scene-mode input { position: absolute; opacity: 0; }
+.scene-mode span { min-height: 44px; display: grid; place-items: center; border-radius: .45rem; color: var(--muted); cursor: pointer; font-size: .88rem; }
+.scene-mode input:checked + span { background: #28362c; color: var(--accent); font-weight: 750; }
+.scene-mode input:focus-visible + span { outline: 2px solid #a4caff; outline-offset: -2px; }
+.camera-actions { grid-template-columns: 1fr 5.25rem 1fr; align-items: center; margin-top: .65rem; }
+#capture { position: relative; place-self: center; width: 4.25rem; height: 4.25rem; border-radius: 50%; border: 2px solid var(--accent); background: #1b231e; }
+#capture::before { content: ''; position: absolute; inset: .34rem; border-radius: 50%; background: #e4f1de; }
+#capture:active::before { background: var(--accent); }
+@media (max-width: 55.99rem) and (orientation: portrait) {
+  .shell { padding-inline: max(.55rem, env(safe-area-inset-left)) max(.55rem, env(safe-area-inset-right)); }
+  .camera { padding: .55rem; }
+  .viewfinder, .viewfinder[data-orientation="portrait"] { aspect-ratio: 4 / 5; max-height: 56svh; }
+}
