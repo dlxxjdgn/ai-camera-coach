@@ -1,6 +1,7 @@
 import { evaluateComposition, locateSubject } from './composition.js';
 import { openVision } from './vision.js';
 import { matchReference } from './reference.js';
+import { sceneComposition } from './scene.js';
 
 const minInterval = 165;
 
@@ -47,10 +48,19 @@ function drawOverlay(overlay, video, subject, result) {
     context.strokeStyle = '#c2f1a4';
     context.shadowColor = '#101714';
     context.shadowBlur = 4;
-    if (subject.face) {
+    if (Number.isFinite(result.line)) {
+      context.beginPath();
+      context.moveTo(x(0), y(result.line));
+      context.lineTo(x(1), y(result.line));
+      context.stroke();
+    } else if (result.focus) {
+      context.beginPath();
+      context.arc(x(result.focus.x), y(result.focus.y), 3, 0, 2 * Math.PI);
+      context.stroke();
+    } else if (subject?.face) {
       const face = subject.face;
       context.strokeRect(x(face.x), y(face.y), frameWidth * face.w, frameHeight * face.h);
-    } else if (subject.shoulders) {
+    } else if (subject?.shoulders) {
       const [a, b] = subject.shoulders;
       context.beginPath();
       context.moveTo(x(a.x), y(a.y));
@@ -66,17 +76,17 @@ function drawOverlay(overlay, video, subject, result) {
 
 const displayText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
 
-export function createCoach(video, overlay, score, guide, detections, onFrame, readReference) {
+export function createCoach(video, overlay, score, guide, detections, onFrame, readReference, readMode, readZoom) {
   let session;
   let pendingSetup = Promise.resolve();
 
-  function render(message, subject, result) {
+  function render(message, subject, result, showGrid = Boolean(subject)) {
     displayText(guide, message);
     displayText(score, result ? String(result.score) : '—');
     detections.hidden = !subject;
     if (subject) displayText(detections, `자세 ${subject.people}명 · 얼굴 ${subject.faces}개`);
-    overlay.hidden = !subject;
-    if (subject) drawOverlay(overlay, video, subject, result);
+    overlay.hidden = !showGrid;
+    if (showGrid) drawOverlay(overlay, video, subject, result);
   }
 
   function stop(message = '카메라 시작 후 분석합니다.') {
@@ -122,14 +132,19 @@ export function createCoach(video, overlay, score, guide, detections, onFrame, r
         if (now >= nextAnalysis && changed && video.readyState >= 2 && video.videoWidth && !video.paused) {
           previousVideoTime = video.currentTime;
           const began = performance.now();
-          const { detections: faces, pose, pixels, width, height } = current.vision.read(video, began);
-          const subject = locateSubject(faces, pose, width, height);
-          const size = `${width}×${height}`;
           const reference = readReference();
-          const previous = previousSize === size && previousReference === reference ? previousResult : null;
-          const result = reference ? matchReference(subject, reference, previous) : evaluateComposition(subject, previous);
-          render(result?.guidance || '인물이 화면에 들어오도록 카메라를 맞춰 주세요.', subject, result);
-          onFrame({ subject, result, reference, pixels, width, height }, now);
+          const requested = reference ? 'portrait' : readMode();
+          const zoom = readZoom();
+          const detectsPeople = requested === 'portrait' || requested === 'auto';
+          const { detections: faces, pose, pixels, width, height } = current.vision.read(video, began, zoom, detectsPeople);
+          const subject = locateSubject(faces, pose, width, height);
+          const size = `${width}×${height}×${zoom}`;
+          const previous = previousSize === size && previousReference === reference && previousResult?.anchor ? previousResult : null;
+          const portrait = requested === 'portrait' || (requested === 'auto' && Boolean(subject.anchor));
+          const scene = !portrait && pixels ? sceneComposition(pixels, requested) : null;
+          const result = scene ? scene.result : reference ? matchReference(subject, reference, previous) : evaluateComposition(subject, previous);
+          render(result?.guidance || scene?.message || '인물이 화면에 들어오도록 카메라를 맞춰 주세요.', scene ? null : subject, result, true);
+          onFrame({ subject, result, reference, mode: scene?.mode || 'portrait', pixels, width, height }, now);
           previousResult = result;
           previousSize = size;
           previousReference = reference;

@@ -16,19 +16,20 @@
 <body>
   <main class="shell">
     <header class="page-header">
-      <p class="brand">AI Camera Coach</p>
       <h1>촬영 코치</h1>
-      <p>인물의 위치를 보고 카메라를 움직일 방향을 안내합니다.</p>
     </header>
 
     <div class="workspace">
       <section class="panel camera" aria-labelledby="preview-title">
-        <div class="panel-heading">
+        <div class="panel-heading camera-toolbar">
           <h2 id="preview-title">미리보기</h2>
           <span id="camera-state" class="state" data-state="idle">카메라 꺼짐</span>
+          <button id="start" class="primary" type="button" disabled>카메라 시작</button>
+          <button id="stop" type="button" disabled hidden>카메라 종료</button>
         </div>
         <div class="viewfinder">
           <video id="preview" autoplay muted playsinline aria-label="실시간 카메라 영상"></video>
+          <canvas id="zoom-preview" class="zoom-preview" aria-hidden="true" hidden></canvas>
           <canvas id="composition-overlay" class="composition-overlay" aria-hidden="true" hidden></canvas>
           <svg id="level-indicator" class="level-indicator" viewBox="0 0 100 100" aria-hidden="true" hidden>
             <path d="M15 50h70"/>
@@ -39,11 +40,25 @@
             <p id="preview-hint">카메라를 시작하면 영상이 표시됩니다.</p>
           </div>
         </div>
+        <div class="zoom-dock" aria-label="카메라 줌">
+          <div class="zoom-presets">
+            <button type="button" data-zoom="1" aria-pressed="true" disabled>1×</button>
+            <button type="button" data-zoom="2" aria-pressed="false" disabled>2×</button>
+            <button type="button" data-zoom="3" aria-pressed="false" disabled>3×</button>
+          </div>
+          <label class="zoom-dial"><span id="zoom-value">1×</span><input id="zoom-dial" type="range" min="1" max="3" step="0.01" value="1" aria-label="카메라 줌 배율" disabled></label>
+        </div>
+        <fieldset id="scene-mode" class="scene-mode">
+          <legend class="visually-hidden">촬영 모드</legend>
+          <label><input type="radio" name="scene-mode" value="auto" checked><span>자동</span></label>
+          <label><input type="radio" name="scene-mode" value="portrait"><span>인물</span></label>
+          <label><input type="radio" name="scene-mode" value="landscape"><span>풍경</span></label>
+          <label><input type="radio" name="scene-mode" value="subject"><span>일반</span></label>
+        </fieldset>
         <div class="camera-actions">
-          <button id="start" class="primary" type="button" disabled>카메라 시작</button>
+          <button id="last-photo" type="button" disabled>최근 사진</button>
+          <button id="capture" type="button" disabled><span class="visually-hidden">사진 촬영</span></button>
           <button id="flip" type="button" disabled>전면으로 전환</button>
-          <button id="stop" type="button" disabled>카메라 종료</button>
-          <button id="capture" type="button" disabled>사진 촬영</button>
         </div>
         <p id="status" class="message" role="status">카메라 기능을 확인하는 중입니다.</p>
         <p id="error" class="message error" role="alert" hidden></p>
@@ -145,6 +160,7 @@
         <summary>홈 화면 설치 및 오프라인</summary>
         <p>아이폰 Safari에서 <strong>공유 → 홈 화면에 추가</strong>를 선택하세요. <strong>웹 앱으로 열기</strong> 옵션이 보이면 켜세요. 설치한 앱을 온라인에서 한 번 열어 오프라인 준비를 마치세요.</p>
         <p id="offline-status" role="status">오프라인 사용 가능 여부를 확인하는 중입니다.</p>
+        <button id="offline-update" type="button" hidden>새 버전 적용하고 다시 열기</button>
       </details>
       <p>카메라 영상과 사진은 이 기기에서만 처리됩니다.</p>
     </footer>
