@@ -1,0 +1,325 @@
+import { errorMessage, openCamera, releaseStream, requestResolution } from './camera.js';
+import { cameraControls, supportedValue, watchFps } from './diagnostics.js';
+import { hasImageCapture, photoFile, takePhoto } from './photo.js';
+
+const byId = (id) => document.getElementById(id);
+const video = byId('preview');
+const media = navigator.mediaDevices;
+const canStart = window.isSecureContext && typeof media?.getUserMedia === 'function' &&
+  'srcObject' in video;
+const canList = window.isSecureContext && typeof media?.enumerateDevices === 'function';
+const directions = { environment: '후면', user: '전면', left: '왼쪽', right: '오른쪽' };
+let requestedFacing = 'environment';
+let requestedDevice = '';
+let reportedFacing;
+let session;
+let stream;
+let opening = false;
+let previewing = false;
+let capturing = false;
+let changingResolution = false;
+let stopFps;
+let listRevision = 0;
+let photoUrl;
+let lastFile;
+
+function setMessage(message, error = '') {
+  byId('status').textContent = message;
+  byId('error').textContent = error;
+  byId('error').hidden = !error;
+}
+
+function renderState() {
+  const state = byId('camera-state');
+  state.dataset.state = previewing ? 'live' : 'idle';
+  state.textContent = previewing ? '실시간' : opening ? '요청 처리 중' : '카메라 꺼짐';
+  byId('preview-placeholder').hidden = previewing;
+  byId('preview-hint').textContent = opening && session
+    ? '권한을 확인하고 카메라를 여는 중입니다.' : '카메라를 시작하면 영상이 표시됩니다.';
+  byId('start').disabled = !canStart || opening || Boolean(session);
+  byId('stop').disabled = !session;
+  const devicePicker = byId('device');
+  const hasSelectableDevice = Array.from(devicePicker.options).some((option) => option.value && !option.disabled);
+  devicePicker.disabled = !canStart || opening || !hasSelectableDevice;
+  byId('flip').disabled = !canStart || opening || !previewing;
+  byId('flip').textContent = `${directions[nextFacing()]}으로 전환`;
+  const canTestResolution = previewing && typeof stream?.getVideoTracks()[0]?.applyConstraints === 'function';
+  byId('preset').disabled = !canTestResolution || changingResolution || capturing;
+  byId('apply-resolution').disabled = byId('preset').disabled;
+  byId('capture').disabled = !previewing || capturing || changingResolution || video.readyState < 2 || !video.videoWidth;
+}
+
+function nextFacing() {
+  return (reportedFacing || requestedFacing) === 'user' ? 'environment' : 'user';
+}
+
+function renderRows(list, rows) {
+  list.replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement('div');
+    const term = document.createElement('dt');
+    const description = document.createElement('dd');
+    term.textContent = label;
+    description.textContent = value;
+    row.append(term, description);
+    return row;
+  }));
+}
+
+function renderCompatibility() {
+  const flag = (supported) => supported ? '지원' : '미지원';
+  renderRows(byId('compatibility'), [
+    ['보안 연결', window.isSecureContext ? '사용 가능' : 'HTTPS 필요'],
+    ['카메라 접근 API', flag(typeof media?.getUserMedia === 'function')],
+    ['기기 목록 API', flag(canList)],
+    ['인라인 재생 속성', flag('playsInline' in video)],
+    ['ImageCapture.takePhoto', flag(hasImageCapture())],
+    ['Canvas 사진 인코딩', flag(typeof HTMLCanvasElement.prototype.toBlob === 'function')],
+    ['영상 프레임 콜백', flag(typeof video.requestVideoFrameCallback === 'function')],
+    ['영상 프레임 카운터', flag(typeof video.getVideoPlaybackQuality === 'function')],
+    ['트랙 기능 조회 API', flag(typeof globalThis.MediaStreamTrack?.prototype.getCapabilities === 'function')],
+    ['트랙 해상도 요청 API', flag(typeof globalThis.MediaStreamTrack?.prototype.applyConstraints === 'function')],
+  ]);
+}
+
+function renderTrack(track) {
+  const settings = track?.getSettings?.() || {};
+  let capabilities;
+  let capabilityMessage = track ? '조회 API 미지원' : '카메라 시작 후 확인';
+  try {
+    if (typeof track?.getCapabilities === 'function') capabilities = track.getCapabilities();
+    if (capabilities) capabilityMessage = '브라우저에 노출 안 됨';
+  } catch (error) {
+    capabilityMessage = `조회 실패 (${error.name})`;
+  }
+
+  reportedFacing = settings.facingMode;
+  byId('facing').textContent = track ? directions[reportedFacing] || '브라우저에 노출 안 됨' : '—';
+  byId('track-settings').textContent = track
+    ? `${settings.width && settings.height ? `${settings.width} × ${settings.height}` : '해상도 미노출'} · ${settings.frameRate ? `${settings.frameRate.toFixed(1)} fps` : 'FPS 미노출'}`
+    : '—';
+  const ranges = [capabilities?.width, capabilities?.height].map(supportedValue);
+  byId('resolution-range').textContent = capabilities?.width || capabilities?.height
+    ? `가로 ${ranges[0]} · 세로 ${ranges[1]} px` : capabilityMessage;
+  renderRows(byId('controls'), Object.entries(cameraControls).map(([key, label]) => [
+    label, capabilities?.[key] != null ? supportedValue(capabilities[key]) : capabilityMessage,
+  ]));
+}
+
+function renderPreviewSize() {
+  byId('resolution').textContent = previewing && video.videoWidth && video.videoHeight
+    ? `${video.videoWidth} × ${video.videoHeight} px` : '—';
+  renderState();
+}
+
+async function listCameras() {
+  if (!canList || document.hidden) return;
+  const revision = ++listRevision;
+  try {
+    const devices = (await media.enumerateDevices()).filter((device) => device.kind === 'videoinput');
+    if (revision !== listRevision) return;
+    const picker = byId('device');
+    picker.replaceChildren(new Option('방향으로 선택', ''));
+    for (const [index, device] of devices.entries()) {
+      const option = new Option(device.label || `카메라 ${index + 1}`, device.deviceId);
+      option.disabled = !device.deviceId;
+      picker.add(option);
+    }
+    if (!devices.some((device) => requestedDevice && device.deviceId === requestedDevice)) requestedDevice = '';
+    picker.value = requestedDevice;
+    byId('device-note').textContent = `목록에 표시된 카메라 ${devices.length}개 · 권한과 브라우저에 따라 목록과 이름이 달라집니다.`;
+    renderState();
+  } catch (error) {
+    if (revision === listRevision) byId('device-note').textContent = `카메라 목록을 가져오지 못했습니다. (${error.name})`;
+  }
+}
+
+function stopCamera(message, error = '') {
+  session?.abort();
+  session = undefined;
+  previewing = capturing = changingResolution = false;
+  stopFps?.();
+  stopFps = undefined;
+  releaseStream(stream);
+  stream = undefined;
+  video.pause();
+  video.srcObject = null;
+  byId('fps').textContent = '—';
+  byId('preset').value = '';
+  byId('preset-result').textContent = '카메라를 시작한 뒤 해상도를 요청할 수 있습니다.';
+  renderTrack();
+  renderPreviewSize();
+  setMessage(message, error);
+}
+
+async function startCamera() {
+  if (!canStart || opening || document.hidden) return;
+  stopCamera('카메라 권한과 연결을 확인하는 중입니다.');
+  const attempt = new AbortController();
+  session = attempt;
+  opening = true;
+  renderState();
+  try {
+    const result = await openCamera(media, requestedFacing, requestedDevice, attempt.signal);
+    if (attempt.signal.aborted || document.hidden) {
+      releaseStream(result.stream);
+      if (session === attempt) stopCamera('페이지가 백그라운드로 이동해 카메라를 종료했습니다.');
+      return;
+    }
+
+    stream = result.stream;
+    const track = stream.getVideoTracks()[0];
+    if (!track || track.readyState !== 'live') throw new DOMException('No live track', 'NotReadableError');
+    track.addEventListener('ended', () => {
+      if (session === attempt) stopCamera('카메라 연결이 끊겼습니다. 카메라를 다시 시작할 수 있습니다.', '카메라 스트림이 종료되었습니다.');
+    }, { once: true });
+    video.srcObject = stream;
+    void listCameras();
+    await video.play();
+    if (session !== attempt) return;
+
+    previewing = true;
+    byId('preset-result').textContent = typeof track.applyConstraints === 'function'
+      ? '현재 카메라에서 선택한 영상 크기를 요청합니다.' : '이 브라우저에서는 영상 크기를 다시 요청할 수 없습니다.';
+    renderTrack(track);
+    renderPreviewSize();
+    stopFps = watchFps(video, (rate) => { byId('fps').textContent = rate; });
+    const message = result.usedDefault
+      ? '후면 카메라를 지정할 수 없어 기본 카메라를 열었습니다.'
+      : '카메라 영상이 표시됩니다.';
+    setMessage(reportedFacing ? message : `${message} 브라우저가 실제 방향을 알려주지 않습니다.`);
+  } catch (error) {
+    if (session === attempt) stopCamera('카메라를 시작하지 못했습니다.', errorMessage(error));
+  } finally {
+    opening = false;
+    renderState();
+  }
+}
+
+async function testResolution() {
+  if (byId('apply-resolution').disabled) return;
+  const currentSession = session;
+  const track = stream.getVideoTracks()[0];
+  const selection = byId('preset');
+  const result = byId('preset-result');
+  changingResolution = true;
+  renderState();
+  result.textContent = '해상도를 요청하는 중입니다.';
+  try {
+    await requestResolution(track, selection.value);
+    if (session !== currentSession) return;
+    renderTrack(track);
+    renderPreviewSize();
+    result.textContent = `${selection.selectedOptions[0].textContent} 요청이 적용되었습니다. 실제 영상 크기는 위 미리보기 항목에서 확인하세요.`;
+  } catch (error) {
+    if (session === currentSession) {
+      result.textContent = `선택한 영상 크기를 적용하지 못했습니다. (${error.name}${error.constraint ? ` · ${error.constraint}` : ''})`;
+    }
+  } finally {
+    if (session === currentSession) {
+      changingResolution = false;
+      renderState();
+    }
+  }
+}
+
+function clearPhoto() {
+  if (photoUrl) URL.revokeObjectURL(photoUrl);
+  photoUrl = lastFile = undefined;
+  byId('photo').removeAttribute('src');
+  byId('download').removeAttribute('href');
+  byId('photo-error').hidden = true;
+  byId('photo-panel').hidden = true;
+}
+
+async function capture() {
+  if (byId('capture').disabled) return;
+  const currentSession = session;
+  const isCurrent = () => session === currentSession;
+  capturing = true;
+  renderState();
+  if (lastFile) byId('photo-error').hidden = true;
+  setMessage('사진을 촬영하는 중입니다.');
+  try {
+    const { blob, method, fallbackReason } = await takePhoto(video, stream.getVideoTracks()[0], isCurrent);
+    if (!isCurrent()) return;
+    const file = photoFile(blob);
+    const url = URL.createObjectURL(blob);
+    clearPhoto();
+    lastFile = file;
+    photoUrl = url;
+    byId('photo-meta').textContent = `${method} · ${Math.ceil(blob.size / 1024)} KB${fallbackReason ? ` · ImageCapture 실패 (${fallbackReason})` : ''}`;
+    byId('photo').src = photoUrl;
+    byId('download').href = photoUrl;
+    byId('download').download = lastFile.name;
+    byId('share').hidden = typeof navigator.share !== 'function' || !navigator.canShare?.({ files: [lastFile] });
+    byId('photo-panel').hidden = false;
+    setMessage('사진을 촬영했습니다. 아래 사진 영역에서 저장할 수 있습니다.');
+  } catch (error) {
+    if (isCurrent()) setMessage('촬영하지 못했습니다.', errorMessage(error));
+  } finally {
+    if (isCurrent()) {
+      capturing = false;
+      renderState();
+    }
+  }
+}
+
+byId('start').addEventListener('click', startCamera);
+byId('stop').addEventListener('click', () => stopCamera(
+  opening ? '카메라 시작을 취소했습니다. 권한 창이 열려 있다면 닫아 주세요.' : '카메라를 종료했습니다.',
+));
+byId('flip').addEventListener('click', () => {
+  requestedFacing = nextFacing();
+  requestedDevice = byId('device').value = '';
+  void startCamera();
+});
+byId('device').addEventListener('change', (event) => {
+  requestedDevice = event.target.value;
+  if (previewing) void startCamera();
+});
+byId('refresh').addEventListener('click', listCameras);
+byId('capture').addEventListener('click', capture);
+byId('apply-resolution').addEventListener('click', testResolution);
+byId('share').addEventListener('click', async () => {
+  const file = lastFile;
+  byId('photo-error').hidden = true;
+  try {
+    await navigator.share({ files: [file] });
+  } catch (error) {
+    if (file === lastFile && error.name !== 'AbortError') {
+      byId('photo-error').textContent = `공유 메뉴를 열지 못했습니다. 파일로 저장해 보세요. (${error.name})`;
+      byId('photo-error').hidden = false;
+    }
+  }
+});
+byId('discard').addEventListener('click', () => {
+  clearPhoto();
+  if (previewing) setMessage('사진을 지웠습니다. 카메라 영상이 표시됩니다.');
+  byId(previewing ? 'capture' : 'start').focus();
+});
+byId('photo').addEventListener('load', (event) => {
+  const image = event.currentTarget;
+  if (image.naturalWidth) byId('photo-meta').textContent += ` · ${image.naturalWidth} × ${image.naturalHeight} px`;
+});
+byId('photo').addEventListener('error', () => {
+  if (!photoUrl) return;
+  byId('photo-error').textContent = '이 브라우저에서 사진 미리보기를 표시할 수 없습니다. 원본 파일을 저장할 수 있습니다.';
+  byId('photo-error').hidden = false;
+});
+for (const event of ['loadeddata', 'resize', 'playing']) video.addEventListener(event, renderPreviewSize);
+media?.addEventListener?.('devicechange', listCameras);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && session) stopCamera('페이지가 백그라운드로 이동해 카메라를 종료했습니다.');
+});
+window.addEventListener('pagehide', () => {
+  if (session) stopCamera('페이지를 떠나 카메라를 종료했습니다.');
+  clearPhoto();
+});
+
+renderCompatibility();
+renderTrack();
+renderState();
+byId('refresh').disabled = !canList;
+setMessage(canStart ? '카메라 시작을 누르면 접근 권한을 요청합니다.' : '이 환경에서 카메라를 시작할 수 없습니다.',
+  canStart ? '' : window.isSecureContext ? '브라우저에서 카메라 미리보기 API를 제공하지 않습니다.' : 'HTTPS 또는 이 기기의 localhost에서 열어 주세요.');
+void listCameras();
